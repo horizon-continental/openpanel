@@ -1,0 +1,98 @@
+# OpenPanel API：事件入口 / REST / tRPC；启动前执行 Prisma 迁移
+# NOTE: 单副本 maxSurge=1 maxUnavailable=0，避免迁移期间服务中断。
+apiVersion: v1
+kind: Service
+metadata:
+  name: op-api
+  namespace: openpanel
+  labels:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: api
+spec:
+  selector:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: op-api
+  namespace: openpanel
+  labels:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: api
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: openpanel
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: openpanel
+        app.kubernetes.io/component: api
+    spec:
+      nodeSelector:
+        hct-biz: "true"
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: op-api
+          image: artifactory.hc.com/docker/luna6/openpanel-api:4af7af5d-20261216-160643
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: openpanel-env
+            - secretRef:
+                name: openpanel-secrets
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              until nc -z op-db 5432; do echo "waiting for op-db"; sleep 2; done
+              until nc -z op-kv 6379; do echo "waiting for op-kv"; sleep 2; done
+              until nc -z op-ch 8123; do echo "waiting for op-ch"; sleep 2; done
+              until nc -z op-rp 9092; do echo "waiting for op-rp"; sleep 2; done
+              cd /app/packages/db && prisma migrate deploy
+              cd /app/apps/api && exec bun run src/main.ts
+          startupProbe:
+            httpGet:
+              path: /healthz/live
+              port: 3000
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 3000
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz/live
+              port: 3000
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1536Mi

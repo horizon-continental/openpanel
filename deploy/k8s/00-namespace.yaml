@@ -1,0 +1,9 @@
+# HCT 独立部署：OpenPanel 命名空间
+# NOTE: namespace 是架构决策；本分支部署到 ACK ali-new 的独立 openpanel 命名空间。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openpanel
+  labels:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/part-of: openpanel

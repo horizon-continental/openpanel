@@ -1,0 +1,113 @@
+# ClickHouse 25.10（单节点）：OpenPanel 事件存储
+# NOTE: ESSD 最小 20Gi；50Gi 为内部埋点 POC 起步值，按真实事件量增长观察扩容。
+apiVersion: v1
+kind: Service
+metadata:
+  name: op-ch
+  namespace: openpanel
+  labels:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: clickhouse
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: clickhouse
+  ports:
+    - name: http
+      port: 8123
+      targetPort: 8123
+    - name: native
+      port: 9000
+      targetPort: 9000
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: op-ch
+  namespace: openpanel
+  labels:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: clickhouse
+spec:
+  serviceName: op-ch
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: openpanel
+      app.kubernetes.io/component: clickhouse
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: openpanel
+        app.kubernetes.io/component: clickhouse
+    spec:
+      nodeSelector:
+        hct-biz: "true"
+      containers:
+        - name: op-ch
+          image: artifactory.hc.com/docker/base/clickhouse/clickhouse-server:25.10.2.65
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: CLICKHOUSE_SKIP_USER_SETUP
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 8123
+            - name: native
+              containerPort: 9000
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/clickhouse
+            - name: config
+              mountPath: /etc/clickhouse-server/config.d/op-config.xml
+              subPath: op-config.xml
+              readOnly: true
+            - name: config
+              mountPath: /etc/clickhouse-server/users.d/op-user-config.xml
+              subPath: op-user-config.xml
+              readOnly: true
+            - name: config
+              mountPath: /docker-entrypoint-initdb.d/init-db.sh
+              subPath: init-db.sh
+              readOnly: true
+          startupProbe:
+            exec:
+              command: ["sh", "-c", "clickhouse-client --query 'SELECT 1'"]
+            periodSeconds: 3
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "clickhouse-client --query 'SELECT 1'"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "clickhouse-client --query 'SELECT 1'"]
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+      volumes:
+        - name: config
+          configMap:
+            name: op-ch-config
+            defaultMode: 493
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: alicloud-disk-topology-alltype
+        resources:
+          requests:
+            storage: 50Gi

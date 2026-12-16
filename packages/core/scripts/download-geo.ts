@@ -12,6 +12,15 @@ import * as tar from 'tar';
 // GeoLite2-City → geo lookups; GeoLite2-ASN → datacenter/hosting detection.
 const dbs = ['GeoLite2-City', 'GeoLite2-ASN'];
 
+// HCT: optional offline cache (deploy/cache/{city,asn}.mmdb) to avoid slow
+// raw.githubusercontent.com downloads during image builds. Populated by
+// deploy/build.sh; when absent, the upstream download path is unchanged.
+const CACHE_DIR = path.resolve(__dirname, '../../../deploy/cache');
+const CACHE_NAMES: Record<string, string> = {
+  'GeoLite2-City': 'city.mmdb',
+  'GeoLite2-ASN': 'asn.mmdb',
+};
+
 const editionUrl = (db: string): string => {
   if (process.env.MAXMIND_LICENSE_KEY) {
     return [
@@ -23,6 +32,14 @@ const editionUrl = (db: string): string => {
 };
 
 async function downloadDb(db: string, dest: string): Promise<void> {
+  const cached = path.join(CACHE_DIR, CACHE_NAMES[db] ?? `${db}.mmdb`);
+  if (fs.existsSync(cached) && fs.statSync(cached).size > 0) {
+    const target = path.join(dest, `${db}.mmdb`);
+    fs.copyFileSync(cached, target);
+    console.log('Using cached geo database:', target);
+    return;
+  }
+
   await new Promise<void>((resolve, reject) => {
     const request = https.get(editionUrl(db), (res) => {
       if (res.statusCode !== 200) {

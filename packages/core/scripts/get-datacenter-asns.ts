@@ -12,6 +12,10 @@ const __dirname = dirname(__filename);
 const SOURCE_URL =
   'https://raw.githubusercontent.com/X4BNet/lists_vpn/main/input/datacenter/ASN.txt';
 
+// HCT: optional offline cache populated by deploy/build.sh so image builds do
+// not depend on raw.githubusercontent.com latency.
+const CACHE_FILE = path.resolve(__dirname, '../../../deploy/cache/ASN.txt');
+
 // Each line looks like: `AS14061 # DIGITALOCEAN-ASN - DigitalOcean, LLC, US`.
 // Blank lines and anything that is not an `AS<number>` entry are ignored.
 const AS_LINE_REGEX = /^AS(\d+)\b/;
@@ -28,7 +32,10 @@ export function parseAsnList(raw: string): number[] {
 }
 
 async function main(): Promise<void> {
-  const raw = await fetch(SOURCE_URL).then((res) => res.text());
+  const raw =
+    fs.existsSync(CACHE_FILE) && fs.statSync(CACHE_FILE).size > 0
+      ? fs.readFileSync(CACHE_FILE, 'utf-8')
+      : await fetch(SOURCE_URL).then((res) => res.text());
   const asns = parseAsnList(raw);
 
   if (asns.length === 0) {

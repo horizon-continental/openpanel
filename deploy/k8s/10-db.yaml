@@ -1,0 +1,95 @@
+# PostgreSQL 14：OpenPanel 元数据 / Prisma 表
+apiVersion: v1
+kind: Service
+metadata:
+  name: op-db
+  namespace: openpanel
+  labels:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: db
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: op-db
+  namespace: openpanel
+  labels:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: db
+spec:
+  serviceName: op-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: openpanel
+      app.kubernetes.io/component: db
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: openpanel
+        app.kubernetes.io/component: db
+    spec:
+      nodeSelector:
+        hct-biz: "true"
+      containers:
+        - name: op-db
+          image: artifactory.hc.com/docker/base/library/postgres:14-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_DB
+              value: openpanel
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: openpanel-secrets
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U postgres -d openpanel"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U postgres -d openpanel"]
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 1Gi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: alicloud-disk-topology-alltype
+        resources:
+          requests:
+            storage: 20Gi

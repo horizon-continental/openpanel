@@ -1,0 +1,87 @@
+# OpenPanel Dashboard（Nitro standalone / Node 24）
+apiVersion: v1
+kind: Service
+metadata:
+  name: op-dashboard
+  namespace: openpanel
+  labels:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: dashboard
+spec:
+  selector:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: dashboard
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: op-dashboard
+  namespace: openpanel
+  labels:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: dashboard
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: openpanel
+      app.kubernetes.io/component: dashboard
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: openpanel
+        app.kubernetes.io/component: dashboard
+    spec:
+      nodeSelector:
+        hct-biz: "true"
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: op-dashboard
+          image: artifactory.hc.com/docker/luna6/openpanel-dashboard:4af7af5d-20261216-160643
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: openpanel-env
+            - secretRef:
+                name: openpanel-secrets
+          startupProbe:
+            httpGet:
+              path: /api/healthcheck
+              port: 3000
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet:
+              path: /api/healthcheck
+              port: 3000
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/healthcheck
+              port: 3000
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 768Mi

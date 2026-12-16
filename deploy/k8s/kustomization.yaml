@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: openpanel
+resources:
+  - 00-namespace.yaml
+  - 01-configmap-env.yaml
+  - 02-secret.yaml
+  - 03-clickhouse-configmap.yaml
+  - 04-redpanda-bootstrap-configmap.yaml
+  - 05-caddy-configmap.yaml
+  - 10-db.yaml
+  - 11-redis.yaml
+  - 12-clickhouse.yaml
+  - 13-redpanda.yaml
+  - 20-api.yaml
+  - 21-worker.yaml
+  - 22-dashboard.yaml
+  - 23-proxy.yaml

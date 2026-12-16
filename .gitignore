@@ -213,3 +213,6 @@ packages/db/src/code-migrations/*.sql
 # local working list of open issues
 ISSUES.md
 test-results/
+
+# HCT: GeoIP/ASN offline cache populated by deploy/build.sh
+deploy/cache/

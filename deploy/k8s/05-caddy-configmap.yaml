@@ -1,0 +1,19 @@
+# 同源入口：/api* 去前缀转 op-api，其余转 op-dashboard
+# NOTE: 与上游 self-hosting/caddy/Caddyfile.template 路由一致；TLS 由未来 ALB/网关终结。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: op-proxy-config
+  namespace: openpanel
+  labels:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: proxy
+data:
+  Caddyfile: |
+    :8080 {
+      encode gzip
+      handle_path /api* {
+        reverse_proxy op-api:3000
+      }
+      reverse_proxy /* op-dashboard:3000
+    }

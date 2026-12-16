@@ -1,0 +1,99 @@
+# OpenPanel Worker：Kafka 消费者 + Redis buffer flush + 定时任务
+# NOTE: 与 op-api 共用同一镜像，ROLE=worker 只消费不挂载 /track 等业务 HTTP 面。
+apiVersion: v1
+kind: Service
+metadata:
+  name: op-worker
+  namespace: openpanel
+  labels:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: worker
+spec:
+  selector:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: worker
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: op-worker
+  namespace: openpanel
+  labels:
+    app.kubernetes.io/name: openpanel
+    app.kubernetes.io/component: worker
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: openpanel
+      app.kubernetes.io/component: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: openpanel
+        app.kubernetes.io/component: worker
+    spec:
+      nodeSelector:
+        hct-biz: "true"
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: op-worker
+          image: artifactory.hc.com/docker/luna6/openpanel-api:4af7af5d-20261216-160643
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: openpanel-env
+            - secretRef:
+                name: openpanel-secrets
+          env:
+            - name: ROLE
+              value: worker
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              until nc -z op-kv 6379; do echo "waiting for op-kv"; sleep 2; done
+              until nc -z op-rp 9092; do echo "waiting for op-rp"; sleep 2; done
+              until curl -fsS http://op-api:3000/healthz/ready >/dev/null; do echo "waiting for op-api"; sleep 2; done
+              exec bun run src/main.ts
+          startupProbe:
+            httpGet:
+              path: /healthz/live
+              port: 3000
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 3000
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz/live
+              port: 3000
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1536Mi
