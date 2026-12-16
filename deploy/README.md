@@ -98,4 +98,4 @@ curl --resolve openpanel.neuehct.tech:443:10.82.53.50 https://openpanel.neuehct.
 - 当前单副本 StatefulSet/Deployment 为 POC 形态；扩量时按上游 `docs/SCALING.md` 增加 `op-worker` / `op-api` 副本（events topic 分区默认 24，worker 上限受分区数约束）。
 - 域名已切到 `https://openpanel.neuehct.tech`：ALB Ingress `apisix-system/openpanel-neuehct-tech` + APISIX `openpanel/openpanel` → `op-proxy:80`；仅缺 IT 下发 `openpanel.neuehct.tech` 的 CNAME 解析（把 `deploy/alb/DNS-REQUEST.md` 给 IT 即可）。
 - 13 个 refactored 前端（cloud-test / data-test / label-test / saturnv-test / pdpl-test / saturnv-pncops-test 等）通过各自 nginx 的 `/openpanel/` 同源反代上报到本实例，浏览器侧 public clientId 为 `7a049f3c-ddbc-44ed-b30f-47b75c0b6846`（项目 `AIDI Refactored`，CORS `*`）。
-- 本实例 Dashboard 管理员账号 `admin@neuehct.tech`（密码见部署会话记录；登录后可在 Settings 查看/管理 Project 与 clientId）。
+- 本实例 Dashboard 管理员账号 `yudong.zhu@neuehct.auto`（密码见部署会话记录；登录后可在 Settings 查看/管理 Project 与 clientId）。
