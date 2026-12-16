@@ -16,3 +16,4 @@ resources:
   - 21-worker.yaml
   - 22-dashboard.yaml
   - 23-proxy.yaml
+  - 24-apisix-route.yaml

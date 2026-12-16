@@ -1,0 +1,21 @@
+# OpenPanel 域名入口（ACK 内网 ALB -> APISIX -> op-proxy）
+# NOTE: 浏览器无法访问节点内网 IP:NodePort；对外统一走 openpanel.neuehct.tech。
+#       DNS 记录（CNAME -> alb-stjss4bkq1xa1qmndn.cn-beijing.alb.aliyuncsslb.com）需 IT 下发。
+apiVersion: apisix.apache.org/v2
+kind: ApisixRoute
+metadata:
+  name: openpanel
+  namespace: openpanel
+  labels:
+    app.kubernetes.io/name: openpanel
+spec:
+  http:
+    - name: openpanel-web
+      match:
+        hosts:
+          - openpanel.neuehct.tech
+        paths:
+          - /*
+      backends:
+        - serviceName: op-proxy
+          servicePort: 80

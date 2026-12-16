@@ -1,6 +1,6 @@
 # OpenPanel 非敏感运行环境（api / worker / dashboard 共用）
-# NOTE: 对外入口当前使用 ACK 节点 NodePort 31888（由 op-proxy 提供同源 /api 分流）。
-#       后续 IT 下发域名 / ALB 后，只需改 DASHBOARD_URL 与 API_URL，无需改镜像。
+# NOTE: 对外入口使用内网 ALB + APISIX 域名 openpanel.neuehct.tech（由 op-proxy 提供
+#       同源 /api 分流）。NodePort 31888 仅作运维回退（集群节点 10.82.53.189 不在办公网路由内）。
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -18,8 +18,8 @@ data:
   BATCH_INTERVAL: "10000"
   REDIS_URL: "redis://op-kv:6379"
   CLICKHOUSE_URL: "http://op-ch:8123/openpanel"
-  DASHBOARD_URL: "http://10.82.53.189:31888"
-  API_URL: "http://10.82.53.189:31888/api"
+  DASHBOARD_URL: "https://openpanel.neuehct.tech"
+  API_URL: "https://openpanel.neuehct.tech/api"
   API_URL_SSR: "http://op-api:3000"
   KAFKA_BROKERS: "op-rp:9092"
   KAFKA_EVENTS_TOPIC_PARTITIONS: "24"

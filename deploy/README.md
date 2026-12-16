@@ -8,9 +8,13 @@
 浏览器 / SDK
    │  http://10.82.53.189:31888
    ▼
-op-proxy (Caddy NodePort 31888)
+浏览器 https://openpanel.neuehct.tech
+   │  (内网 ALB alb-intranet → APISIX openpanel.neuehct.tech)
+   ▼
+op-proxy (Caddy, 同时保留 NodePort 31888 仅作运维回退)
    ├─ /api*  ──(去前缀)──▶ op-api:3000 (REST/tRPC/ingest)
    └─ /*     ───────────▶ op-dashboard:3000 (Nitro SSR)
+   13 个 refactored 前端域名通过各自 nginx /openpanel/ 同源反代到这里上报埋点
                               │
 op-api ──▶ op-db (PostgreSQL 14, PVC 20Gi)
        ──▶ op-kv (Redis 7, PVC 20Gi, noeviction)
@@ -21,7 +25,8 @@ op-worker (同 API 镜像 ROLE=worker) 消费 op-rp / 刷写 Redis buffer 到 op
 
 - namespace: `openpanel`
 - 集群: ACK ali-new（`~/.kube/hct-acloud-svc-new.yaml`）
-- 入口: `http://10.82.53.189:31888`（尚无 `openpanel.neuehct.tech` DNS，先用固定 NodePort；后续接 IT 网关/ALB 只需修改 `openpanel-env` 中的 `DASHBOARD_URL` / `API_URL`）
+- 入口: `https://openpanel.neuehct.tech`（ALB Ingress `deploy/alb/openpanel-neuehct-tech-ingress.yaml` + ApisixRoute `deploy/k8s/24-apisix-route.yaml`；DNS CNAME 申请见 `deploy/alb/DNS-REQUEST.md`）
+- 节点 IP `10.82.53.189:31888` 是 VPC 内网 NodePort，**办公网/浏览器不可达**，仅作集群内运维回退（`kubectl port-forward`）
 - 资源 requests 合计约 1.8 核 / 4.7 GiB，limits 约 8.4 核 / 13 GiB；全部带 requests/limits，避免抢占业务节点 CPU
 
 ## 目录
@@ -54,17 +59,26 @@ ACK 节点不能拉 docker.io，以下镜像已 mirror（linux/amd64）：
 # 1. 构建源码镜像 + 推送 + 更新清单 tag（需要 docker login artifactory.hc.com）
 bash deploy/build.sh
 
-# 2. 部署到 ACK
+# 2. 部署到 ACK（含 ConfigMap / ApisixRoute；ALB Ingress 需单独 apply）
 bash deploy/deploy.sh
+KUBECONFIG=$HOME/.kube/hct-acloud-svc-new.yaml kubectl apply -f deploy/alb/openpanel-neuehct-tech-ingress.yaml
+# 仅改 ConfigMap（如 DASHBOARD_URL/API_URL）后需手动滚动重启：
+# kubectl -n openpanel rollout restart deploy/op-api deploy/op-dashboard deploy/op-worker
 ```
 
-首次登录：访问 `http://10.82.53.189:31888`，注册第一个用户（`ALLOW_REGISTRATION=false` 时首个用户仍然允许注册，之后关闭公开注册；邀请仍开启）。
+首次登录：访问 `https://openpanel.neuehct.tech`（DNS 生效前可用
+`curl --resolve` 验证，或 `kubectl -n openpanel port-forward svc/op-proxy 18080:80`），
+注册第一个用户（`ALLOW_REGISTRATION=false` 时首个用户仍然允许注册，之后关闭公开注册；邀请仍开启）。
+本次已初始化：组织 `HCT` / 项目 `AIDI Refactored`（projectId `aidi-refactored`，
+浏览器 clientId `7a049f3c-ddbc-44ed-b30f-47b75c0b6846`，CORS 为 `*`）。
 
 API 冒烟：
 
 ```bash
-curl -fsS http://10.82.53.189:31888/api/healthz/live
-curl -fsS http://10.82.53.189:31888/api/healthcheck   # 检查 redis/db/ch 连通
+curl -fsS https://openpanel.neuehct.tech/api/healthz/live
+curl -fsS https://openpanel.neuehct.tech/api/healthcheck   # 检查 redis/db/ch 连通
+# 域名未解析前：
+curl --resolve openpanel.neuehct.tech:443:10.82.53.50 https://openpanel.neuehct.tech/api/healthz/live
 ```
 
 ## 源码兼容补丁（HCT fork）
@@ -82,4 +96,6 @@ curl -fsS http://10.82.53.189:31888/api/healthcheck   # 检查 redis/db/ch 连�
 - `04-redpanda-bootstrap-configmap.yaml` 中 `default_topic_partitions: 24` 只在数据卷为空首次启动时生效；提高分区数会破坏已有 key 的顺序，需按上游文档 drain + 重建 events topic。
 - `02-secret.yaml` 为 deploy 层明文（CLAUDE.md §3 约定），仅集群内访问；轮换 `POSTGRES_PASSWORD` 时需同步更新 `DATABASE_URL` / `DATABASE_URL_DIRECT`。
 - 当前单副本 StatefulSet/Deployment 为 POC 形态；扩量时按上游 `docs/SCALING.md` 增加 `op-worker` / `op-api` 副本（events topic 分区默认 24，worker 上限受分区数约束）。
-- 后续接入域名时：把 `openpanel-env` 的 `DASHBOARD_URL` / `API_URL` 改为 `https://openpanel.neuehct.tech` / `.../api`，并在 ALB/APISIX 把域名指向 `op-proxy`（或直接按 `/api` 路由到 `op-api`、其余到 `op-dashboard`）。
+- 域名已切到 `https://openpanel.neuehct.tech`：ALB Ingress `apisix-system/openpanel-neuehct-tech` + APISIX `openpanel/openpanel` → `op-proxy:80`；仅缺 IT 下发 `openpanel.neuehct.tech` 的 CNAME 解析（把 `deploy/alb/DNS-REQUEST.md` 给 IT 即可）。
+- 13 个 refactored 前端（cloud-test / data-test / label-test / saturnv-test / pdpl-test / saturnv-pncops-test 等）通过各自 nginx 的 `/openpanel/` 同源反代上报到本实例，浏览器侧 public clientId 为 `7a049f3c-ddbc-44ed-b30f-47b75c0b6846`（项目 `AIDI Refactored`，CORS `*`）。
+- 本实例 Dashboard 管理员账号 `admin@neuehct.tech`（密码见部署会话记录；登录后可在 Settings 查看/管理 Project 与 clientId）。

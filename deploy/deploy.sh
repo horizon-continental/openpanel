@@ -68,6 +68,11 @@ kube apply -f "$K8S_DIR/00-namespace.yaml"
 log_info "applying OpenPanel manifests"
 kube apply -k "$K8S_DIR"
 
+if [[ -f "$SCRIPT_DIR/alb/openpanel-neuehct-tech-ingress.yaml" ]]; then
+  log_info "applying openpanel.neuehct.tech ALB ingress (apisix-system)"
+  kube apply -f "$SCRIPT_DIR/alb/openpanel-neuehct-tech-ingress.yaml"
+fi
+
 log_info "waiting for statefulsets"
 for sts in op-db op-kv op-ch op-rp; do
   log_info "rollout status statefulset/$sts"
@@ -94,11 +99,14 @@ log_ok "OpenPanel deployed"
 kube get pods,svc -n "$NAMESPACE" -o wide
 cat <<'EOF'
 
-Entry (NodePort):
-  http://10.82.53.189:31888
+Entry (ALB + APISIX):
+  https://openpanel.neuehct.tech
 API:
-  http://10.82.53.189:31888/api
-Health (from cluster / port-forward):
-  curl -fsS http://10.82.53.189:31888/api/healthz/live
-  curl -fsS http://10.82.53.189:31888/api/healthcheck
+  https://openpanel.neuehct.tech/api
+Health (DNS 待 IT 下发时可 --resolve 预验):
+  curl --resolve openpanel.neuehct.tech:443:10.82.53.50 https://openpanel.neuehct.tech/api/healthz/live
+  curl --resolve openpanel.neuehct.tech:443:10.82.53.50 https://openpanel.neuehct.tech/api/healthcheck
+Note:
+  - ConfigMap 更新后需手动 kubectl -n openpanel rollout restart deploy/op-api deploy/op-dashboard deploy/op-worker
+  - 节点 10.82.53.189:31888 仅作集群内回退，浏览器/办公网不可达
 EOF

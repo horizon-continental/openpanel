@@ -1,0 +1,29 @@
+# openpanel.neuehct.tech 内网 ALB 入口（ALB 终结 TLS -> apisix-gateway -> ApisixRoute -> op-proxy）
+# 部署：kubectl --kubeconfig ~/.kube/hct-acloud-svc-new.yaml apply -f deploy/alb/openpanel-neuehct-tech-ingress.yaml
+# NOTE: 该 Ingress 必须位于 apisix-system（ALB Ingress backend 只能引用同 namespace 的 apisix-gateway）。
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openpanel-neuehct-tech
+  namespace: apisix-system
+  annotations:
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "true"
+  labels:
+    ingress-controller: alb
+spec:
+  ingressClassName: alb-intranet
+  rules:
+    - host: openpanel.neuehct.tech
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: apisix-gateway
+                port:
+                  number: 80
+  tls:
+    - hosts:
+        - openpanel.neuehct.tech
